@@ -56,7 +56,8 @@ class VisualizationCallback(Callback):
         if not logged:
             import os
 
-            out = os.path.join(trainer.default_root_dir, "viz")
+            # the run folder (runs/<run_name>/version_N) when there is a logger
+            out = os.path.join(trainer.log_dir or trainer.default_root_dir, "viz")
             os.makedirs(out, exist_ok=True)
             fig.savefig(os.path.join(out, f"epoch_{trainer.current_epoch:04d}.png"), dpi=120)
         import matplotlib.pyplot as plt

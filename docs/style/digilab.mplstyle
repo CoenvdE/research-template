@@ -1,0 +1,60 @@
+# digiLab figure style, dark theme, as a plain matplotlib style file.
+# Prefer digilab_style.apply(): it also registers the SUSE font, the colour roles and the light theme.
+# Use this file only where importing Python is awkward:  plt.style.use("docs/style/digilab.mplstyle")
+# SUSE must then be installed on the machine (fonts/SUSE-Regular.ttf, -Medium, -SemiBold).
+
+figure.facecolor: 383733
+axes.facecolor: 383733
+savefig.facecolor: 383733
+savefig.edgecolor: 383733
+savefig.bbox: tight
+savefig.pad_inches: 0.12
+savefig.dpi: 200
+svg.fonttype: none
+
+font.family: SUSE, Helvetica Neue, Arial, DejaVu Sans
+font.size: 10
+mathtext.fontset: custom
+mathtext.rm: SUSE
+mathtext.it: SUSE
+mathtext.default: regular
+text.color: f6f4ef
+
+axes.titlesize: 11
+axes.titleweight: 500
+axes.titlecolor: f6f4ef
+axes.titlelocation: left
+axes.titlepad: 10
+axes.labelsize: 10
+axes.labelcolor: c9c5ba
+axes.edgecolor: 57554f
+axes.linewidth: 0.8
+axes.spines.top: False
+axes.spines.right: False
+axes.grid: True
+axes.grid.axis: y
+axes.axisbelow: True
+axes.prop_cycle: cycler('color', ['ebf38b', '8fd3e6', 'f0945a', 'c9c5ba', 'bcc926'])
+
+grid.color: 53524d
+grid.linewidth: 0.7
+
+xtick.color: 8d8a81
+ytick.color: 8d8a81
+xtick.labelcolor: c9c5ba
+ytick.labelcolor: c9c5ba
+xtick.labelsize: 9
+ytick.labelsize: 9
+xtick.major.size: 3
+ytick.major.size: 3
+
+lines.linewidth: 1.8
+lines.solid_capstyle: round
+lines.markersize: 4.5
+lines.markeredgewidth: 0
+patch.linewidth: 0
+
+legend.frameon: False
+legend.fontsize: 9.5
+legend.labelcolor: c9c5ba
+legend.handlelength: 2.2

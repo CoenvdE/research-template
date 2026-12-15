@@ -1,34 +1,96 @@
 # research-template
 
-Lightning research template with correctness guardrails. This file is committed;
-see README for the full tour.
+Lightning research template with correctness guardrails, run folders that resume, and launchers
+for Modal, Runpod and Slurm. This file is committed; see README for the full tour.
 
 ## Commands
 
-- `uv run pytest` runs the guardrail suite (CPU, seconds); `-m "not slow"` in CI.
-- `uv run python -m src.train fit --config configs/base.yaml` trains on the synthetic set.
-- Experiments stack overrides: `--config configs/base.yaml --config configs/experiment/<x>.yaml`.
+- `uv run pytest` runs the guardrail suite (CPU, about a minute); `-m "not slow"` in CI.
+- Train: `uv run train fit --config configs/base.yaml --config configs/data/synthetic.yaml --config configs/model/mlp.yaml`
+  (add `--config configs/experiment/<name>.yaml` for an experiment).
+- Test a checkpoint: `uv run train test <same configs> --ckpt_path runs/<run_name>/version_N/checkpoints/<file>.ckpt`;
+  evaluate: `uv run evaluate <same configs> --ckpt_path ...` (writes `<run folder>/eval/metrics.json`).
+
+## Compute runs need approval (non-negotiable)
+
+Never start a compute job without the researcher's explicit yes for that specific run: anything
+on Modal, Runpod, Slurm or another cloud/GPU service, and local training, profiling or test runs
+of models (`uv run train`, `uv run evaluate`, `pytest`). Writing the code is fine; "write it" is
+not approval to run it. Before running, say **what** will run, **where**, **how long** and the
+**cost**, label every estimate as an estimate and say how to check it, then wait for the yes.
+`.claude/settings.json` makes Claude Code ask before these commands; the rule holds where it
+cannot (a wrapper script, another tool). Details: `compute/README.md`.
+
+## Layout
+
+- `src/model/`: networks only (`nn.Module`), no training logic.
+- `src/train/`: `cli.py` (entry point, run folders), `module.py` (the LightningModule: steps,
+  optimizer), `losses.py` (what the optimizer minimises), `restart.py`, `loggers.py`,
+  `checkpoints.py`.
+- `src/eval/`: `metrics.py` (every score, one definition, also used for validation logging),
+  `evaluate.py` and further evaluation scripts, each writing a subfolder of the run.
+- `src/data/`: datamodules and `resumable.py`; `src/callbacks/`, `src/schedulers/`, `src/utils/`.
+- `configs/`: `base.yaml`, `data/`, `model/`, `experiment/`.
+- `compute/`: `modal/`, `runpod/`, `slurm/` and the approval and restart rules (`README.md`).
+- `tests/`: guardrail tests at the top; unit tests in `tests/<package>/`, mirroring `src/<package>/`.
+- `docs/`: `TODO.md`, `experiments.md`, `conclusions.md`, `DATASETS.md`, `style/`.
 
 ## Conventions
 
-- **Config discipline**: `configs/base.yaml` is the only base; experiments are
-  small override files under `configs/experiment/`. Never copy-and-edit the
-  base, never encode hyperparameters in filenames.
-- **Every change to models/data/schedulers keeps the tests green.** When adding
-  a model, port the guardrail tests to it (overfit-one-batch, unused-params,
-  initial-loss, resume) rather than exempting it.
-- **Stateful callbacks must implement `state_dict`/`load_state_dict`** (see
-  `EMACallback`), or resume silently resets them; `tests/test_resume.py` is the
-  proof and must stay green.
-- **Resume**: keep `max_steps`/`max_epochs` unchanged across resumes (schedules
-  are fraction-based). wandb resumes with the persisted id + `resume="must"`,
-  never `"allow"` (see README "Resume").
-- **EXPERIMENTS.md** is the run ledger: move TODO rows to DONE with a wandb link
-  and a one-line conclusion when an experiment concludes. Keep entries to one line.
-- **docs/DATASETS.md** describes every dataset; update it in the same change
-  that alters data loading (dataset-overview skill).
-- The synthetic dataset stays in the repo even after real data arrives; it is
-  what keeps tests runnable everywhere.
+- **Config discipline**: `configs/base.yaml` is the only base (trainer, callbacks, logging). One
+  file per dataset in `configs/data/` and per model in `configs/model/` (chosen by `class_path`),
+  stacked on the base. An experiment is a small file in `configs/experiment/` with only what it
+  changes (e.g. `data: {init_args: {batch_size: 16}}`) and its own `run_name`. Never
+  copy-and-edit the base; name experiment files after the question, not after a list of
+  hyperparameters. Every config starts with a comment: what it is for and how to run it.
+- **Run folders**: every run writes `runs/<run_name>/version_N/` (`metrics.csv`, `config.yaml`,
+  `checkpoints/`, `wandb_run_id.txt`, `training_status.txt`); `test/` and `eval/` results go
+  inside the run they evaluate. Cloud launchers use the same layout.
+- **Determinism everywhere**: the data order depends only on (seed, epoch, step)
+  (`src/data/resumable.py`), so a resumed run, also mid-epoch or on another GPU count, trains on
+  the same batches. Every datamodule subclasses `ResumableDataModule` (it checkpoints the
+  position); `data.batch_size` is the global batch; `trainer.use_distributed_sampler` stays false. Any other randomness during training
+  (augmentation, noise) is seeded with `derive_seed(run_seed(), global_step, ...)`, never the
+  global RNG. `tests/test_resume.py` and `tests/data/test_resumable.py` are the proof.
+- **Resume**: keep `max_steps`/`max_epochs` unchanged across resumes (schedules are
+  fraction-based). wandb resumes with the persisted id + `resume="must"`, never `"allow"`.
+  Restarted jobs (`RUN_RESTART_ID`) and time-limited runs continue their own run folder
+  (`src/train/restart.py`).
+- **Stateful callbacks must implement `state_dict`/`load_state_dict`** (see `EMACallback`), or
+  resume silently resets them; `tests/test_resume.py` must stay green.
+- **Every change to models/data/schedulers keeps the tests green.** When adding a model, port the
+  guardrail tests to it (overfit-one-batch, unused-params, initial-loss, resume) rather than
+  exempting it.
+- **Notes**: `docs/TODO.md` holds open work, planned runs and their approvals (no result numbers).
+  `docs/experiments.md` starts with an overview (best model per dataset, blocker, next), then a
+  section per dataset with one row per finished run (run folder, W&B link, key metric).
+  `docs/conclusions.md` gets dated entries, newest first: what the runs showed and **Decision**
+  lines with the reason. Raw numbers stay in the run folder and W&B.
+- **Inputs stay small**: `InputStatsGuard` (base config) checks the batch and what enters the
+  module's forward: NaNs, and absmax above 10 (degrees, Kelvin, Pascals, raw counts). Angles go in
+  radians, fields standardized or log-scaled. Raise a limit only with a written reason; add a
+  static check from `src/utils/checks.py` in the datamodule for each convention the data relies on.
+- **docs/DATASETS.md** describes every dataset; update it in the same change that alters data
+  loading.
+- **Backwards compatible only when something needs it.** Before changing a name, signature,
+  config key, checkpoint or file format, or layout, check what still depends on the old form
+  (checkpoints and run folders that will be resumed or evaluated, configs, other repos, other
+  people's code) and say what you found. If nothing does, change it outright and update every
+  caller: no aliases, fallbacks, deprecation shims or `if old_format:` branches. If something
+  does, ask before adding compatibility code.
+- **The example pair goes once it is replaced.** `MLP`, `TemplateModule`, `SyntheticDataModule`
+  and their configs are the template's demo. In a project, delete them (with the researcher's
+  yes) once the project's own model and data exist and the guardrail tests are ported to them.
+  The tests must still run on any machine without the real data files: give them a small
+  generated dataset with the real data's shapes and units (a tiny datamodule or a fixture).
+- **Figures and pages**: before making or changing any figure, chart or HTML page, read
+  `docs/style/VISUAL_STYLE.md` and use `docs/style/digilab_style.py` (call `ds.apply()`; never
+  hard-code colours).
+- **Code style**: follow the `clear-naming` skill and the `karpathy-guidelines` skill on all
+  code; read the `modal` skill before any Modal work. Runpod work goes through the Runpod plugin
+  (enabled in `.claude/settings.json`).
+- **Third-party code** copied into the repo goes in its own folder, verbatim, with its source and
+  commit noted; it is not edited.
 
 ## Validation integrity (non-negotiable)
 
@@ -64,22 +126,27 @@ delete it.
 
 ## Adapting this template to a new project
 
-Three tiers; when in doubt, keep.
+The `new-idea` skill walks through setting up an idea minimally. Three tiers; when in doubt,
+keep.
 
 - **KEEP always** (the point of the template): the guardrail tests and the rule
-  that they get *ported* to the real model, never exempted; the synthetic
-  dataset (it is what keeps tests runnable everywhere and CI green); config
-  discipline (base + overrides); EXPERIMENTS.md flow; anti-drift wiring;
-  provenance and resume rules.
-- **REPLACE per project**: `src/models/mlp.py` and `src/data/` with the real
-  model and data (added *next to* the synthetic pair, not instead of it);
-  guard thresholds and `src/utils/checks.py` contracts tightened to the real
-  data's units and normalization; `.claude/knowledge-map.json` regexes;
-  DATASETS.md content; EXPERIMENTS.md rows.
-- **DELETE if unused**: `tests/equivariance/` when no symmetry is claimed;
-  `EMACallback` if not wanted; `configs/sweep.yaml` and
-  `configs/experiment/ddp.yaml` until needed (they are templates-in-waiting,
-  costless while unused).
+  that they get *ported* to the real model, never exempted, and run anywhere without
+  the real data (CI stays green); config
+  discipline (base + overrides); run folders and the resumable data order; the
+  compute approval rule; the TODO -> experiments -> conclusions flow; anti-drift
+  wiring; provenance and resume rules.
+- **REPLACE per project**: `src/model/mlp.py`, `src/train/module.py` and `src/data/` with the
+  real network, training step and data (built next to the example pair, which is deleted once
+  the guardrail tests are ported to the real ones), each with its `configs/model/` and `configs/data/` file; guard thresholds and
+  `src/utils/checks.py` contracts tightened to the real data's units and normalization;
+  `APP_NAME`, the GPU and the data download in `compute/modal/modal_app.py`; the W&B project in
+  `configs/experiment/wandb.yaml`; the role colours in `docs/style/VISUAL_STYLE.md` (they still
+  carry muzies' meanings); `.claude/knowledge-map.json` regexes; DATASETS.md content; the example
+  rows in docs/TODO.md, docs/experiments.md and docs/conclusions.md.
+- **DELETE if unused**: `BLOG.md` (the source of the template's blog post; it belongs to the
+  template repo only); `tests/equivariance/` when no symmetry is claimed; `EMACallback` if not
+  wanted; `configs/sweep.yaml`, `configs/experiment/ddp.yaml` and the `compute/` launchers you do
+  not use (they are templates-in-waiting, costless while unused).
 
 Improvements made here that are project-agnostic get ported back to the
 research-template repo in a separate commit.
@@ -88,8 +155,12 @@ research-template repo in a separate commit.
 
 The anti-drift system keeps docs honest: `.claude/hooks/knowledge-drift.sh`
 (wired in `.claude/settings.json`) nudges when code covered by a doc changes,
-per `.claude/knowledge-map.json`. Audit staleness with
-`bash .claude/skills/audit-docs/audit.sh`.
+per `.claude/knowledge-map.json`. Audit staleness and dead skill references with
+`bash .claude/skills/audit-docs/audit.sh`. The copied general skills (`clear-naming`,
+`karpathy-guidelines`, `modal`) are not audited; update them from their source (`modal`:
+`uv run modal skills update --claude`). One local edit to re-apply after a `modal` update: the sample Docker
+token in `references/guide/existing-images.md` is replaced by `dckr_pat_<your-token>`, because
+GitHub push protection blocks it as a secret.
 
 **Keep the map current.** It is not a one-time config. When a doc or skill starts
 describing a new area of code, add a mapping for it in

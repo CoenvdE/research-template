@@ -1,7 +1,7 @@
 import pytest
 
 from src.data.synthetic import SyntheticDataModule
-from src.models.mlp import TemplateModule
+from src.train.module import TemplateModule
 
 
 @pytest.fixture

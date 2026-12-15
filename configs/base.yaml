@@ -1,45 +1,31 @@
-# Base config. Experiments override this with small files in configs/experiment/
-# (never copy-and-edit this file; that's how config sprawl starts).
+# Base config: trainer, callbacks and logging shared by every run. Stack one data file, one model
+# file and (optionally) one experiment file on top; never copy-and-edit this file.
+#   uv run train fit --config configs/base.yaml --config configs/data/synthetic.yaml \
+#       --config configs/model/mlp.yaml [--config configs/experiment/<name>.yaml]
 seed_everything: 0
-
-model:
-  in_dim: 8
-  hidden_dim: 64
-  out_dim: 4
-  lr: 1.0e-3
-  weight_decay: 0.0
-  scheduler: wsd          # wsd | cosine | null
-  warmup_frac: 0.05
-  decay_frac: 0.2
-  min_lr_ratio: 0.0
-  scheduler_interval: step  # step | epoch
-
-data:
-  n_train: 512
-  n_val: 128
-  in_dim: 8
-  out_dim: 4
-  batch_size: 64
-  num_workers: 0
-  seed: 0
+run_name: default        # runs/<run_name>/version_N; experiment files set their own
+runs_folder: runs
 
 trainer:
   max_epochs: 5
   accelerator: auto
   precision: bf16-mixed   # fp32 master weights, bf16 math; set 32 only for exact-precision debugging
   log_every_n_steps: 10
-  default_root_dir: outputs
-  logger:
-    class_path: lightning.pytorch.loggers.CSVLogger
-    init_args:
-      save_dir: outputs
+  default_root_dir: runs
+  # The datamodule splits each GLOBAL batch over the GPUs itself (src/data/resumable.py), so the
+  # batches are the same on any GPU count and after a resume. Keep false.
+  use_distributed_sampler: false
+  # The CSV logger of the run folder is added by the CLI (src/train/cli.py); W&B by
+  # configs/experiment/wandb.yaml.
+  logger: false
   callbacks:
+    # best: lowest val/loss, checked at every validation. For testing and evaluation.
     - class_path: lightning.pytorch.callbacks.ModelCheckpoint
-      init_args:
-        save_last: true
-        save_top_k: 1
-        monitor: val/loss
-        every_n_epochs: 1
+      init_args: {monitor: val/loss, mode: min, save_top_k: 1}
+    # latest: always checkpoints/last.ckpt, for resuming and restarts. Set the interval to a few
+    # minutes of training on the real data (muzies: 500 steps); a resume repeats at most that much.
+    - class_path: lightning.pytorch.callbacks.ModelCheckpoint
+      init_args: {filename: last, save_top_k: 1, every_n_train_steps: 20, enable_version_counter: false}
     - class_path: src.callbacks.ProvenanceCallback
     - class_path: src.callbacks.FlopsParamsCallback
     - class_path: src.callbacks.TimingCallback
@@ -47,7 +33,8 @@ trainer:
     - class_path: src.callbacks.ThroughputCallback
       init_args: {log_every_n_steps: 20}   # set peak_flops_per_sec for MFU
     - class_path: src.callbacks.InputStatsGuard
-      init_args: {every_n_steps: 100, absmax_limit: 1000.0, mode: raise}
+      # checks the batch AND what enters forward; 10 = a few sigma (degrees, Kelvin, Pascals fail)
+      init_args: {every_n_steps: 100, absmax_limit: 10.0, mode: raise}
     - class_path: src.callbacks.GradNormCallback
       init_args: {every_n_steps: 20}
     - class_path: src.callbacks.ActivationMonitor

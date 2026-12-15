@@ -1,0 +1,15 @@
+# The example model: TemplateModule (src/train/module.py) around the MLP (src/model/mlp.py).
+# One file per model in configs/model/; in_dim / out_dim must match the data file.
+model:
+  class_path: src.train.module.TemplateModule
+  init_args:
+    in_dim: 8
+    hidden_dim: 64
+    out_dim: 4
+    lr: 1.0e-3
+    weight_decay: 0.0
+    scheduler: wsd          # wsd | cosine | null
+    warmup_frac: 0.05
+    decay_frac: 0.2
+    min_lr_ratio: 0.0
+    scheduler_interval: step  # step | epoch

@@ -1,0 +1,13 @@
+# Synthetic regression data (src/data/synthetic.py): ships with the template so every test and
+# smoke run works anywhere, CPU-only. One file per dataset in configs/data/; switch datasets by
+# stacking a different one. Described in docs/DATASETS.md.
+data:
+  class_path: src.data.synthetic.SyntheticDataModule
+  init_args:
+    n_train: 512
+    n_val: 128
+    in_dim: 8
+    out_dim: 4
+    batch_size: 64          # GLOBAL batch, split over the GPUs (must divide by their number)
+    num_workers: 0
+    seed: 0

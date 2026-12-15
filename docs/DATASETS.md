@@ -1,7 +1,8 @@
 # Datasets
 
-Living overview, kept current by the `dataset-overview` skill and the
-anti-drift hook. One section per dataset.
+Living overview, kept current in the same change that alters data loading (the
+anti-drift hook nudges on edits to `src/data/` and `configs/data/`). One section per
+dataset, matching its `configs/data/<dataset>.yaml`.
 
 ## synthetic (shipped with template)
 

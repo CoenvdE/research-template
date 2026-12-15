@@ -4,10 +4,13 @@ out-of-bounds concentrations), caught statically and by the runtime guard."""
 
 import math
 
+import lightning.pytorch as pl
 import pytest
 import torch
 
 from src.callbacks import InputStatsGuard
+from src.data.synthetic import SyntheticDataModule
+from src.train.module import TemplateModule
 from src.utils.checks import (
     assert_absmax,
     assert_in_range,
@@ -78,3 +81,51 @@ def test_guard_passes_clean_batch():
     guard = InputStatsGuard(mode="raise")
     metrics = guard.check_batch((torch.randn(8, 4), torch.randn(8, 2)))
     assert any(k.endswith("_absmax") for k in metrics)
+
+
+def test_guard_default_limit_catches_degrees_but_not_radians_or_standardized():
+    """The default limit sits between standardized/radian values and degree coordinates."""
+    guard = InputStatsGuard(mode="raise")
+    torch.manual_seed(0)
+    guard.check_batch((torch.randn(4096), torch.linspace(-math.pi, math.pi, 64)))
+    latitude_degrees = torch.linspace(-90.0, 90.0, 64)
+    with pytest.raises(ValueError, match="absmax"):
+        guard.check_batch((latitude_degrees,))
+
+
+class DegreesInTrainingStep(TemplateModule):
+    """Planted defect: training_step turns the (clean, standardized) inputs into 'degrees'
+    before calling forward, as a radians-to-degrees conversion would. The batch looks fine."""
+
+    def training_step(self, batch, batch_idx):
+        x, y = batch
+        loss = self.loss_fn(self(torch.rad2deg(x)), y)
+        self.log("train/loss", loss)
+        return loss
+
+
+def _fit_with_guard(tmp_path, guard):
+    pl.seed_everything(0)
+    datamodule = SyntheticDataModule(n_train=16, n_val=8, batch_size=8, seed=0)
+    trainer = pl.Trainer(
+        max_steps=2,
+        logger=False,
+        enable_checkpointing=False,
+        enable_progress_bar=False,
+        enable_model_summary=False,
+        default_root_dir=tmp_path,
+        num_sanity_val_steps=0,
+        callbacks=[guard],
+    )
+    trainer.fit(DegreesInTrainingStep(in_dim=8, hidden_dim=16, out_dim=4), datamodule)
+
+
+def test_guard_checks_what_enters_forward(tmp_path):
+    with pytest.raises(ValueError, match="forward"):
+        _fit_with_guard(tmp_path, InputStatsGuard(mode="raise"))
+
+
+def test_batch_only_guard_misses_a_conversion_inside_training_step(tmp_path):
+    """Control: checking the batch alone does not see the defect, so the forward check above is
+    what catches it."""
+    _fit_with_guard(tmp_path, InputStatsGuard(mode="raise", check_forward_inputs=False))

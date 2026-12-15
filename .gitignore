@@ -1,5 +1,6 @@
-# outputs & experiment artifacts
-outputs/
+# run folders, data & experiment artifacts
+runs/
+datasets/
 lightning_logs/
 wandb/
 *.ckpt

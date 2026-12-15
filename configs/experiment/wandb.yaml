@@ -1,12 +1,12 @@
-# Enable wandb logging. For a NEW run:
-#   uv run python -m src.train fit --config configs/base.yaml --config configs/experiment/wandb.yaml
-# To RESUME the same wandb run after a crash/preemption, pass the persisted id
-# (see src/utils/provenance.py get_or_create_wandb_id and README "Resume"):
-#   --trainer.logger.init_args.id <id> --trainer.logger.init_args.resume must
+# Add W&B logging to any run (the CSV log in the run folder stays). Stack it after the other files:
+#   uv run train fit --config configs/base.yaml --config configs/data/synthetic.yaml \
+#       --config configs/model/mlp.yaml --config configs/experiment/wandb.yaml
+# The run id is stored in the run folder (wandb_run_id.txt); resuming with --ckpt_path continues
+# the same W&B run with resume="must" (src/train/cli.py). Set entity and project for your project.
 trainer:
   logger:
     class_path: lightning.pytorch.loggers.WandbLogger
     init_args:
       project: research-template
-      save_dir: outputs
+      save_dir: runs
       log_model: false

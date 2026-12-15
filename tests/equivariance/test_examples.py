@@ -28,9 +28,12 @@ def test_mean_pool_is_permutation_invariant():
 
 
 def test_first_element_is_not_permutation_invariant():
-    """Negative control: proves the invariance check can fail."""
-    x = torch.randn(4, 10, 8)
-    perm = torch.randperm(10)
+    """Negative control: proves the invariance check can fail.
+
+    The permutation must move element 0: a random one leaves it in place 1 time in 10, and then
+    take-first IS invariant and this control fails by chance. A cyclic shift always moves it."""
+    x = torch.randn(4, 10, 8, generator=torch.Generator().manual_seed(0))
+    perm = torch.roll(torch.arange(10), 1)
     assert_not_invariant(
         fn=lambda t: t[:, 0],
         x=x,

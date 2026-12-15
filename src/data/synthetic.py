@@ -3,14 +3,19 @@
 Ships with the template so every test and smoke run works on any machine, CPU-only,
 with no data download. Also demonstrates the split-metadata pattern that the
 leakage tests assert against: replace it with real sample ids / timestamps.
+
+Loaders use the resumable data order (src/data/resumable.py): the batches depend only on
+(seed, epoch, step), so a crashed or continued run, also on another GPU count, sees the
+same batches as an uninterrupted one. Real datamodules subclass ResumableDataModule the same way.
 """
 
-import lightning.pytorch as pl
 import torch
 from torch.utils.data import DataLoader, TensorDataset
 
+from src.data.resumable import ResumableDataModule
 
-class SyntheticDataModule(pl.LightningDataModule):
+
+class SyntheticDataModule(ResumableDataModule):
     def __init__(
         self,
         n_train: int = 512,
@@ -23,6 +28,8 @@ class SyntheticDataModule(pl.LightningDataModule):
         temporal_gap: int = 8,
         shuffle: bool = True,
     ):
+        """batch_size: the global batch, split over the GPUs (must divide by their number).
+        shuffle: False keeps dataset order in training too (some tests need a fixed order)."""
         super().__init__()
         self.save_hyperparameters()
 
@@ -47,16 +54,15 @@ class SyntheticDataModule(pl.LightningDataModule):
     def train_dataloader(self):
         return DataLoader(
             self.train_ds,
-            batch_size=self.hparams.batch_size,
-            shuffle=self.hparams.shuffle,
+            batch_sampler=self.batch_sampler(self.train_ds, is_training=True),
             num_workers=self.hparams.num_workers,
-            generator=torch.Generator().manual_seed(self.hparams.seed),
             persistent_workers=self.hparams.num_workers > 0,
         )
 
     def val_dataloader(self):
+        # Dataset order, split over the ranks without duplicates; nothing to resume.
         return DataLoader(
             self.val_ds,
-            batch_size=self.hparams.batch_size,
+            batch_sampler=self.batch_sampler(self.val_ds, is_training=False),
             num_workers=self.hparams.num_workers,
         )

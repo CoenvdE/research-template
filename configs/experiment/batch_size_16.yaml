@@ -1,0 +1,10 @@
+# Example experiment: one change on top of base + data + model, under its own run name
+# (runs/batch_size_16/version_N). Question: does a smaller batch train the MLP better per epoch?
+#   uv run train fit --config configs/base.yaml --config configs/data/synthetic.yaml \
+#       --config configs/model/mlp.yaml --config configs/experiment/batch_size_16.yaml
+# Name experiment files after the question, not the full set of hyperparameters: the resolved
+# config is saved in every run folder (config.yaml) and in W&B.
+run_name: batch_size_16
+data:
+  init_args:
+    batch_size: 16

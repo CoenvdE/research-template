@@ -1,25 +1,35 @@
 {
-  "_comment": "Drift map read by .claude/hooks/knowledge-drift.sh (PostToolUse) and .claude/skills/audit-docs/audit.sh. When an edited file_path matches `match` (regex), the hook nudges to re-check `doc`.",
+  "_comment": "Drift map read by .claude/hooks/knowledge-drift.sh (PostToolUse). When an edited file_path matches `match` (regex), the hook nudges to re-check `doc`.",
   "mappings": [
     {
-      "match": "src/data/",
+      "match": "src/data/|configs/data/",
       "doc": "docs/DATASETS.md",
-      "nudge": "Data code changed: check docs/DATASETS.md still matches (sources, shapes, splits, variables, preprocessing) and that tests/test_data_splits.py metadata still applies."
+      "nudge": "Data code changed: check docs/DATASETS.md still matches (sources, shapes, splits, variables, preprocessing), that tests/test_data_splits.py metadata still applies, and that the loaders still use the resumable data order (src/data/resumable.py)."
     },
     {
-      "match": "src/(models|schedulers|callbacks)/|configs/",
+      "match": "src/(model|schedulers|callbacks)/|configs/(base|model|experiment)",
       "doc": "CLAUDE.md",
-      "nudge": "Model/scheduler/callback/config surface changed: check CLAUDE.md conventions and README feature list still match, and that the guardrail tests cover the change."
+      "nudge": "Model/scheduler/callback/config surface changed: check CLAUDE.md conventions and the README still match, and that the guardrail tests cover the change."
     },
     {
-      "match": "src/train\\.py|\\.github/workflows/",
+      "match": "src/(train|eval)/|pyproject\\.toml|\\.github/workflows/",
       "doc": "README.md",
-      "nudge": "Entrypoint or CI changed: check the README quickstart and CI section still match."
+      "nudge": "Training, evaluation, entry points or CI changed: check the README commands, the run-folder layout and the CI section still match."
     },
     {
-      "match": "outputs/.*\\.(json|csv)$|eval",
-      "doc": "EXPERIMENTS.md",
-      "nudge": "Eval outputs written: record the result as a one-line DONE entry in EXPERIMENTS.md (wandb link + conclusion) and clear the TODO row."
+      "match": "compute/|src/train/restart\\.py",
+      "doc": "compute/README.md",
+      "nudge": "Compute or restart code changed: check compute/README.md (launchers, approval rule, restart and time-limit behaviour) still matches."
+    },
+    {
+      "match": "runs/[^/]+/version_[0-9]+/(eval|test)/",
+      "doc": "docs/experiments.md",
+      "nudge": "Eval outputs written: add a row to the dataset's section of docs/experiments.md (run folder, W&B link, key metric), update its overview row if the best model or blocker changed, and remove the item from docs/TODO.md; if it settles a question, add a dated entry to docs/conclusions.md."
+    },
+    {
+      "match": "docs/(paper_figures|slides|explanations|design)/|\\.html$",
+      "doc": "docs/style/VISUAL_STYLE.md",
+      "nudge": "Figure or page changed: follow docs/style/VISUAL_STYLE.md (ds.apply(), role colours, no hard-coded hex)."
     },
     {
       "match": "/memory/[^/]+\\.md$",

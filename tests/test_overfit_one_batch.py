@@ -4,7 +4,7 @@
 import lightning.pytorch as pl
 
 from src.data.synthetic import SyntheticDataModule
-from src.models.mlp import TemplateModule
+from src.train.module import TemplateModule
 
 
 def test_overfit_one_batch(tmp_path):

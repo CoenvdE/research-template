@@ -1,4 +1,46 @@
 {
+  "permissions": {
+    "ask": [
+      "Bash(modal run:*)",
+      "Bash(uv run modal run:*)",
+      "Bash(modal deploy:*)",
+      "Bash(uv run modal deploy:*)",
+      "Bash(caffeinate -i uv run modal run:*)",
+      "Bash(sbatch:*)",
+      "Bash(uv run train:*)",
+      "Bash(train:*)",
+      "Bash(uv run evaluate:*)",
+      "Bash(evaluate:*)",
+      "Bash(python -m src.train:*)",
+      "Bash(uv run python -m src.train:*)",
+      "Bash(python -m src.eval.evaluate:*)",
+      "Bash(uv run python -m src.eval.evaluate:*)",
+      "Bash(pytest:*)",
+      "Bash(uv run pytest:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(uv run python -m pytest:*)",
+      "mcp__plugin_runpod_runpod__create-pod",
+      "mcp__plugin_runpod_runpod__create-endpoint",
+      "mcp__plugin_runpod_runpod__create-cluster",
+      "mcp__plugin_runpod_runpod__create-network-volume",
+      "mcp__plugin_runpod_runpod__deploy-hub-repo",
+      "mcp__plugin_runpod_runpod__pod-action",
+      "mcp__plugin_runpod_runpod__exec-pod",
+      "mcp__plugin_runpod_runpod__run-endpoint",
+      "mcp__plugin_runpod_runpod__runsync-endpoint"
+    ]
+  },
+  "extraKnownMarketplaces": {
+    "runpod": {
+      "source": {
+        "source": "github",
+        "repo": "runpod/runpod-plugins-official"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "runpod@runpod": true
+  },
   "hooks": {
     "PostToolUse": [
       {

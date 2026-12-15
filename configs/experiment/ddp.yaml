@@ -1,11 +1,14 @@
 # Multi-GPU on one node. Lightning launches the processes; no torchrun needed:
-#   uv run python -m src.train fit --config configs/base.yaml --config configs/experiment/ddp.yaml
+#   uv run train fit --config configs/base.yaml --config configs/data/synthetic.yaml \
+#       --config configs/model/mlp.yaml --config configs/experiment/ddp.yaml
 # Notes:
-# - Effective batch size = data.batch_size x devices; rescale lr accordingly.
+# - data.batch_size is the GLOBAL batch, split over the GPUs (src/data/resumable.py), so the same
+#   config gives the same batches on 1 or 4 GPUs; it must divide by the number of devices.
+#   trainer.use_distributed_sampler stays false (base.yaml).
 # - Keep strategy=ddp with find_unused_parameters=False (the default): the
 #   unused-params test guarantees the graph is fully connected, which is what
 #   makes that fast path valid.
-# - train/loss and val/loss sync across ranks (sync_dist=True in the model);
+# - train/loss and val/loss sync across ranks (sync_dist=True in the module);
 #   the monitoring callbacks log rank-zero only, which is fine for diagnostics.
 trainer:
   accelerator: gpu

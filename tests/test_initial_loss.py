@@ -9,7 +9,7 @@ that this check can fail.
 
 import torch
 
-from src.models.mlp import TemplateModule
+from src.train.module import TemplateModule
 from src.utils.checks import assert_loss_near_theoretical, expected_mse_at_init
 
 

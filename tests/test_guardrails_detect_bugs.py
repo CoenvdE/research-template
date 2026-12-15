@@ -22,7 +22,7 @@ import pytest
 import torch
 
 from src.data.synthetic import SyntheticDataModule
-from src.models.mlp import TemplateModule
+from src.train.module import TemplateModule
 from src.utils.checks import assert_loss_near_theoretical, expected_mse_at_init
 
 
