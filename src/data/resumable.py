@@ -24,6 +24,9 @@ the first next(): with workers the DataLoader prefetches at construction):
 - the batch within the epoch from batch_progress.current.processed, not from a count of batches
   the iterator yielded: Lightning's data fetcher reads one batch ahead.
 
+The checkpoint also holds a fingerprint of the training data (dataset_fingerprint): a resume on
+data that changed raises instead of continuing the old position in a different dataset.
+
 Other randomness during training (augmentation, noise, dropout masks you draw yourself) must be
 seeded the same way: torch.Generator().manual_seed(derive_seed(run_seed(), global_step, ...)),
 never from the global RNG, or a resumed run draws different numbers.
@@ -33,11 +36,20 @@ from __future__ import annotations
 
 import hashlib
 import os
+import random
 from typing import Callable, Optional
 
 import lightning.pytorch as pl
+import numpy as np
 import torch
-from torch.utils.data import Sampler
+from lightning.pytorch.utilities.seed import isolate_rng
+from lightning_utilities.core.apply_func import apply_to_collection
+from torch.utils.data import Sampler, default_convert
+
+FINGERPRINT_SAMPLES = 16
+# Float32 rounding is about 1e-7 relative; normalization recomputed on another CPU adds a few
+# such errors. 1e-5 leaves room for that and still catches a rescaling of 0.01%.
+FINGERPRINT_TOLERANCE = 1e-5
 
 
 def derive_seed(*keys: int) -> int:
@@ -56,6 +68,57 @@ def run_seed(seed: Optional[int] = None) -> int:
             "No seed: set data.seed or seed_everything (a resumable data order needs a fixed seed)."
         )
     return int(seed_from_environment)
+
+
+def _tensor_statistics(tensor: torch.Tensor) -> list[float]:
+    """Mean, std and a position-weighted mean (which changes when values swap places)."""
+    values = tensor.detach().cpu().double().flatten()
+    position_weights = torch.linspace(0, 1, len(values), dtype=torch.float64)
+    return [
+        values.mean().item(),
+        values.std(correction=0).item(),
+        (values * position_weights).mean().item(),
+    ]
+
+
+def dataset_fingerprint(dataset) -> dict:
+    """The dataset's length and statistics of evenly spaced samples, to notice changed data.
+
+    Statistics instead of a hash: rounding differs between machines, and a hash would then refuse
+    a valid resume. Only FINGERPRINT_SAMPLES samples are read, so an edit to another sample goes
+    unnoticed. Samples drawn with the global RNG (random crops) are read with a fixed seed, and
+    the RNG is restored afterwards.
+    """
+    num_samples = len(dataset)
+    num_probed = min(FINGERPRINT_SAMPLES, num_samples)
+    sample_statistics: list[list[float]] = []
+    with isolate_rng():
+        random.seed(0)
+        np.random.seed(0)
+        torch.manual_seed(0)
+        for index in torch.linspace(0, num_samples - 1, num_probed).long().tolist():
+            apply_to_collection(
+                default_convert(dataset[index]),
+                torch.Tensor,
+                lambda tensor: sample_statistics.append(_tensor_statistics(tensor)),
+            )
+    return {"num_samples": num_samples, "sample_statistics": sample_statistics}
+
+
+def fingerprints_match(saved: dict, current: dict) -> bool:
+    saved_statistics = torch.tensor(saved["sample_statistics"], dtype=torch.float64)
+    current_statistics = torch.tensor(current["sample_statistics"], dtype=torch.float64)
+    return (
+        saved["num_samples"] == current["num_samples"]
+        and saved_statistics.shape == current_statistics.shape
+        and torch.allclose(
+            saved_statistics,
+            current_statistics,
+            rtol=FINGERPRINT_TOLERANCE,
+            atol=FINGERPRINT_TOLERANCE,
+            equal_nan=True,
+        )
+    )
 
 
 class GlobalBatchSampler(Sampler[list[int]]):
@@ -150,12 +213,15 @@ class ResumableDataModule(pl.LightningDataModule):
     Subclasses call super().__init__() and build each loader as
     DataLoader(dataset, batch_sampler=self.batch_sampler(dataset, is_training=...), ...).
     The data seed is hparams.seed if the subclass has one, else seed_everything's.
+    On resume the training data must match the checkpoint's fingerprint (dataset_fingerprint).
     """
 
     def __init__(self) -> None:
         super().__init__()
         self._train_sampler: Optional[GlobalBatchSampler] = None
+        self._train_fingerprint: Optional[dict] = None
         self._saved_train_position: Optional[tuple[int, int]] = None  # (epoch, batches_done)
+        self._saved_train_fingerprint: Optional[dict] = None
 
     def batch_sampler(self, dataset, is_training: bool) -> GlobalBatchSampler:
         """Training: the (seed, epoch) order, resumed at the checkpoint's position if any.
@@ -181,7 +247,15 @@ class ResumableDataModule(pl.LightningDataModule):
             epoch_fn=epoch_fn,
         )
         if is_training:
+            self._train_fingerprint = dataset_fingerprint(dataset)
             if self._saved_train_position is not None:
+                if not fingerprints_match(self._saved_train_fingerprint, self._train_fingerprint):
+                    raise ValueError(
+                        "The training data changed since this checkpoint was saved (number of "
+                        "samples, values or normalization), so the run cannot be resumed on it. "
+                        "Restore the data, or start a new run; to start from these weights, use "
+                        "load_module_from_checkpoint (src/train/checkpoints.py)."
+                    )
                 sampler.resume(*self._saved_train_position)
             self._train_sampler = sampler
         return sampler
@@ -190,15 +264,17 @@ class ResumableDataModule(pl.LightningDataModule):
         return self.trainer.fit_loop.epoch_progress.current.processed
 
     def state_dict(self) -> dict:
-        """The train position, read when Lightning saves a checkpoint."""
+        """The train position and data fingerprint, read when Lightning saves a checkpoint."""
         if self._train_sampler is None or self.trainer is None:
             return {}
         return {
             "epoch": self._train_sampler.iterator_epoch,
             "batches_done": self.trainer.fit_loop.epoch_loop.batch_progress.current.processed,
+            "fingerprint": self._train_fingerprint,
         }
 
     def load_state_dict(self, state_dict: dict) -> None:
         """Called on resume before any loader exists; batch_sampler() applies it."""
         if state_dict:
             self._saved_train_position = (state_dict["epoch"], state_dict["batches_done"])
+            self._saved_train_fingerprint = state_dict["fingerprint"]

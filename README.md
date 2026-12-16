@@ -60,6 +60,8 @@ interrupt-and-resume equivalence (weights + EMA + LR + data position, also
 mid-epoch), unused-parameter detection, data-leakage asserts (overlap + temporal gap), dataloader
 determinism (seed + num_workers + GPU count), input-range guards, scheduler
 shapes, a smoke test of every committed config stack, run folders and restarts,
+evaluation reproducing the val/loss that training logged (raw and EMA weights), a stored
+reference loss curve (a regression test: refactors must not change the numerics),
 and a generic equivariance harness with examples.
 
 **Tests of the tests** (`tests/test_guardrails_detect_bugs.py`): a suite that is
@@ -75,7 +77,8 @@ correctness findings, a cost profile, and ranked proposals, each with a verdict
 on whether it preserves the model's claimed invariances and a decisive ablation.
 It writes tests and TODO rows, never the model.
 
-**Claude setup** (`.claude/`): the anti-drift hook and map, the `audit-docs` and `new-idea` skills,
+**Claude setup** (`.claude/`): the anti-drift hook and map, the `audit-docs`, `new-idea` and
+`update-experiment-notes` skills (a session-start check lists notes that fell behind the runs),
 copies of the `clear-naming`, `karpathy-guidelines` and `modal` skills, the Runpod
 plugin enabled for the project, and permission prompts before any compute command
 (see "Compute" below). The repo carries everything Claude needs; nothing depends on
@@ -127,7 +130,8 @@ Every run writes `runs/<run_name>/version_N/`: `metrics.csv`, `config.yaml`,
    `max_epochs`/`max_steps` unchanged so fraction-based schedules line up.
 2. The data order depends only on (seed, epoch, step) (`src/data/resumable.py`): a
    resumed run trains on exactly the batches of an uninterrupted one, also when it
-   stopped mid-epoch or resumes on a different number of GPUs.
+   stopped mid-epoch or resumes on a different number of GPUs. The checkpoint also holds a
+   fingerprint of the training data, and a resume on changed data raises.
 3. A restarted job resumes by itself: launchers export a job id as `RUN_RESTART_ID`,
    and a job with the same id continues its own run folder from `last.ckpt`
    (`src/train/restart.py`). On a Pod or the laptop, set it yourself and rerun the same
@@ -157,7 +161,14 @@ Three files, each with one job:
   lines with the reason.
 
 Raw numbers stay in the run folder and W&B. The flow: TODO -> run -> experiments row
--> conclusion (-> paper).
+-> conclusion (-> paper). `docs/DATASETS.md` describes every dataset.
+
+So the notes do not go stale, every Claude session starts with
+`.claude/skills/update-experiment-notes/check_notes.sh`: it lists finished runs without a row,
+planned runs that already finished, stuck runs, datasets without an entry, and runs newer than
+the last conclusion. The `update-experiment-notes` skill then brings the four files up to date
+(after a run finishes, or when you ask where things stand). The check sees local run folders
+only; cloud runs count once their folder is copied back.
 
 ## Figures
 

@@ -52,6 +52,13 @@ cannot (a wrapper script, another tool). Details: `compute/README.md`.
   position); `data.batch_size` is the global batch; `trainer.use_distributed_sampler` stays false. Any other randomness during training
   (augmentation, noise) is seeded with `derive_seed(run_seed(), global_step, ...)`, never the
   global RNG. `tests/test_resume.py` and `tests/data/test_resumable.py` are the proof.
+- **Changed data refuses a resume**: the checkpoint holds a fingerprint of the training data
+  (length, and statistics of 16 samples), and a resume on other data raises. Start a new run
+  instead; do not bypass the check.
+- **Reference loss**: `tests/test_reference_loss.py` compares a short run with a stored loss
+  curve, so a refactor cannot change the numerics unnoticed. It is a regression test. Never
+  re-store the curve to make it pass; only the researcher decides that the numerics changed on
+  purpose.
 - **Resume**: keep `max_steps`/`max_epochs` unchanged across resumes (schedules are
   fraction-based). wandb resumes with the persisted id + `resume="must"`, never `"allow"`.
   Restarted jobs (`RUN_RESTART_ID`) and time-limited runs continue their own run folder
@@ -65,7 +72,9 @@ cannot (a wrapper script, another tool). Details: `compute/README.md`.
   `docs/experiments.md` starts with an overview (best model per dataset, blocker, next), then a
   section per dataset with one row per finished run (run folder, W&B link, key metric).
   `docs/conclusions.md` gets dated entries, newest first: what the runs showed and **Decision**
-  lines with the reason. Raw numbers stay in the run folder and W&B.
+  lines with the reason. Raw numbers stay in the run folder and W&B. When a run finishes, update
+  all four notes files with the `update-experiment-notes` skill; a session-start hook runs its
+  check and lists what is behind.
 - **Inputs stay small**: `InputStatsGuard` (base config) checks the batch and what enters the
   module's forward: NaNs, and absmax above 10 (degrees, Kelvin, Pascals, raw counts). Angles go in
   radians, fields standardized or log-scaled. Raise a limit only with a written reason; add a

@@ -3,8 +3,16 @@ any number of GPUs, and a resume continues at the right batch. Ported from plato
 tests/test_determinism.py (sampler part); the Lightning-level check is tests/test_resume.py."""
 
 import pytest
+import torch
+from torch.utils.data import Dataset, TensorDataset
 
-from src.data.resumable import GlobalBatchSampler, derive_seed, run_seed
+from src.data.resumable import (
+    GlobalBatchSampler,
+    dataset_fingerprint,
+    derive_seed,
+    fingerprints_match,
+    run_seed,
+)
 
 
 def epoch_batches(sampler, epoch):
@@ -70,3 +78,56 @@ def test_seed_sources(monkeypatch):
     with pytest.raises(RuntimeError, match="seed"):
         run_seed()
     assert derive_seed(3, 1) == derive_seed(3, 1) != derive_seed(3, 2)
+
+
+def _fields(num_samples=40, num_values=8):
+    return torch.randn(num_samples, num_values, generator=torch.Generator().manual_seed(0))
+
+
+def test_fingerprint_accepts_the_same_data_with_rounding_noise():
+    fields = _fields()
+    saved = dataset_fingerprint(TensorDataset(fields))
+    assert fingerprints_match(saved, dataset_fingerprint(TensorDataset(fields.clone())))
+    float32_rounding = 1 + 2 * torch.finfo(torch.float32).eps
+    assert fingerprints_match(saved, dataset_fingerprint(TensorDataset(fields * float32_rounding)))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda fields: fields[:-1],  # a sample removed
+        lambda fields: fields * 1.001,  # other normalization std
+        lambda fields: fields + 0.001,  # other normalization mean
+        lambda fields: fields.flip(1),  # channels in another order
+        lambda fields: fields.flip(0),  # samples in another order
+    ],
+    ids=["fewer_samples", "rescaled", "shifted", "channels_reordered", "samples_reordered"],
+)
+def test_fingerprint_detects_changed_data(change):
+    fields = _fields()
+    saved = dataset_fingerprint(TensorDataset(fields))
+    assert not fingerprints_match(saved, dataset_fingerprint(TensorDataset(change(fields))))
+
+
+class RandomCropDataset(Dataset):
+    """Draws from the global RNG in __getitem__, as random crops and windows often do."""
+
+    def __init__(self, fields):
+        self.fields = fields
+
+    def __len__(self):
+        return len(self.fields)
+
+    def __getitem__(self, index):
+        start = int(torch.randint(0, 5, ()))
+        return self.fields[index, start : start + 4]
+
+
+def test_fingerprint_of_random_crops_is_stable_and_leaves_the_rng_alone():
+    dataset = RandomCropDataset(_fields())
+    torch.manual_seed(1)
+    expected_next_draw = torch.rand(3)
+    torch.manual_seed(1)
+    first = dataset_fingerprint(dataset)
+    assert torch.equal(torch.rand(3), expected_next_draw)
+    assert fingerprints_match(first, dataset_fingerprint(dataset))

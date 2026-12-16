@@ -61,8 +61,9 @@ compatibility code.
 - **First experiment**: `configs/experiment/<question>.yaml` with only what differs from the
   base and its own `run_name`.
 - **Tests** (port, never exempt): overfit-one-batch, unused-params, initial-loss (the expected
-  value from theory for the new loss), resume, data splits and input ranges, for the new model
-  and data. Add the new data and model configs as a second stack in
+  value from theory for the new loss), resume, evaluation reproducing the logged metric, data
+  splits and input ranges, for the new model and data. Once these pass, store a reference loss
+  curve for the new model (`tests/test_reference_loss.py`; it trains, so ask first). Add the new data and model configs as a second stack in
   `tests/test_config_smoke.py` (it stacks experiments on synthetic + mlp only). Tests that need the real data files are marked `slow`; the
   model's guardrail tests run on a small generated dataset with the real data's shapes and
   units, so they run anywhere. Every new

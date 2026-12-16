@@ -126,3 +126,14 @@ def test_mid_epoch_resume_check_catches_a_loader_that_forgets_its_position(
         for weight_a, weight_b in zip(model_a.state_dict().values(), model_b.state_dict().values())
     )
     assert not weights_match, "a resume that replays the epoch start still matched: check is blind"
+
+
+def test_resume_refuses_changed_training_data(tmp_path):
+    """The control is every resume above: on unchanged data the same check lets the run continue."""
+    _run_interrupted_then_resumed(tmp_path, stop_step=2)
+    model, _ = _make()
+    changed_data = SyntheticDataModule(n_train=24, n_val=16, batch_size=8, seed=1, shuffle=True)
+    with pytest.raises(ValueError, match="training data changed"):
+        _trainer(tmp_path / "changed", [EMACallback(decay=0.99)]).fit(
+            model, changed_data, ckpt_path=str(tmp_path / "ckpt" / "last.ckpt")
+        )
