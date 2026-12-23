@@ -33,7 +33,7 @@ cannot (a wrapper script, another tool). Details: `compute/README.md`.
 - `configs/`: `base.yaml`, `data/`, `model/`, `experiment/`.
 - `compute/`: `modal/`, `runpod/`, `slurm/` and the approval and restart rules (`README.md`).
 - `tests/`: guardrail tests at the top; unit tests in `tests/<package>/`, mirroring `src/<package>/`.
-- `docs/`: `TODO.md`, `experiments.md`, `conclusions.md`, `DATASETS.md`, `style/`.
+- `docs/`: `TODO.md`, `experiments.md`, `conclusions.md`, `DATASETS.md`.
 
 ## Conventions
 
@@ -68,6 +68,16 @@ cannot (a wrapper script, another tool). Details: `compute/README.md`.
 - **Every change to models/data/schedulers keeps the tests green.** When adding a model, port the
   guardrail tests to it (overfit-one-batch, unused-params, initial-loss, resume) rather than
   exempting it.
+- **Gradients reach every part, as intended.** `tests/test_unused_params.py` checks that every
+  trainable parameter gets a non-zero gradient (read on the second step, so zero starts pass).
+  Bantham shipped with untrained parts because a `.detach()` cut them off and nothing checked.
+  With several losses or lanes, add a test per loss: backward that loss alone and assert which
+  modules it must reach and which it must not (a path loss must not train the quantile lane).
+- **Attention head size is a multiple of 32** (hidden size / heads = 32, 64 or 128). Fast
+  attention kernels (flash) need a multiple of 8 and GPU matrix units prefer larger multiples
+  (from memory, not checked; `sdpa_kernel(SDPBackend.FLASH_ATTENTION)` errors on an unsupported
+  size). Bantham's 28 rules flash out and cannot change without retraining, so fix it before
+  the first run.
 - **Notes**: `docs/TODO.md` holds open work, planned runs and their approvals (no result numbers).
   `docs/experiments.md` starts with an overview (best model per dataset, blocker, next), then a
   section per dataset with one row per finished run (run folder, W&B link, key metric).
@@ -92,12 +102,19 @@ cannot (a wrapper script, another tool). Details: `compute/README.md`.
   yes) once the project's own model and data exist and the guardrail tests are ported to them.
   The tests must still run on any machine without the real data files: give them a small
   generated dataset with the real data's shapes and units (a tiny datamodule or a fixture).
-- **Figures and pages**: before making or changing any figure, chart or HTML page, read
-  `docs/style/VISUAL_STYLE.md` and use `docs/style/digilab_style.py` (call `ds.apply()`; never
-  hard-code colours).
-- **Code style**: follow the `clear-naming` skill and the `karpathy-guidelines` skill on all
-  code; read the `modal` skill before any Modal work. Runpod work goes through the Runpod plugin
+- **Figures, pages and decks** follow digiLab's design system (digiSystem, owned by Jason Fowler,
+  Design); this repo keeps no copies of colours, fonts or logos. Decks and client material: use
+  the `digilab-marketing` skill. Figures (matplotlib), diagrams and HTML pages: use the
+  `digisystem` skill, which reads the current tokens from the published design system. Brand type
+  is Manrope + Roboto Mono, light theme by default, and no hex values that are not in digiSystem.
+- **Code style**: follow the `clear-naming`, `readable-code` and `karpathy-guidelines` skills on
+  all code; read the `modal` skill before any Modal work. Review speed with the
+  `efficiency-review` skill when a run is slow or before a long run (dataloader, CPU-GPU syncs,
+  attention kernels; it weighs each fix against readability). Runpod work goes through the Runpod plugin
   (enabled in `.claude/settings.json`).
+- **Explain every function**, briefly and to the point. In code: a docstring that says what it does, what goes
+  in and what comes out (with units and tensor shapes), plus the why if a step is surprising. One step per line
+  instead of dense one-liners. In chat: what goes in, the steps, what comes out, and one real example.
 - **Third-party code** copied into the repo goes in its own folder, verbatim, with its source and
   commit noted; it is not edited.
 
@@ -149,8 +166,7 @@ keep.
   the guardrail tests are ported to the real ones), each with its `configs/model/` and `configs/data/` file; guard thresholds and
   `src/utils/checks.py` contracts tightened to the real data's units and normalization;
   `APP_NAME`, the GPU and the data download in `compute/modal/modal_app.py`; the W&B project in
-  `configs/experiment/wandb.yaml`; the role colours in `docs/style/VISUAL_STYLE.md` (they still
-  carry muzies' meanings); `.claude/knowledge-map.json` regexes; DATASETS.md content; the example
+  `configs/experiment/wandb.yaml`; `.claude/knowledge-map.json` regexes; DATASETS.md content; the example
   rows in docs/TODO.md, docs/experiments.md and docs/conclusions.md.
 - **DELETE if unused**: `BLOG.md` (the source of the template's blog post; it belongs to the
   template repo only); `tests/equivariance/` when no symmetry is claimed; `EMACallback` if not
@@ -166,7 +182,7 @@ The anti-drift system keeps docs honest: `.claude/hooks/knowledge-drift.sh`
 (wired in `.claude/settings.json`) nudges when code covered by a doc changes,
 per `.claude/knowledge-map.json`. Audit staleness and dead skill references with
 `bash .claude/skills/audit-docs/audit.sh`. The copied general skills (`clear-naming`,
-`karpathy-guidelines`, `modal`) are not audited; update them from their source (`modal`:
+`readable-code`, `karpathy-guidelines`, `modal`) are not audited; update them from their source (`modal`:
 `uv run modal skills update --claude`). One local edit to re-apply after a `modal` update: the sample Docker
 token in `references/guide/existing-images.md` is replaced by `dckr_pat_<your-token>`, because
 GitHub push protection blocks it as a secret.

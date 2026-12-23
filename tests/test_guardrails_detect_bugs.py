@@ -11,7 +11,8 @@ add a guardrail, add its sensitivity proof next to it, or write down why no
 control is possible.
 
 Controls that live with their subject rather than here:
-- tests/test_unused_params.py: plants a layer forward never calls
+- tests/test_unused_params.py: plants a forgotten head, a detach and a branch multiplied by 0;
+  a layer that starts at 0 must not be reported
 - tests/test_input_ranges.py: plants degrees, raw Pascals, Celsius, NaNs
 - tests/equivariance/test_examples.py: pairs each symmetry with a transformation
   the function must NOT respect

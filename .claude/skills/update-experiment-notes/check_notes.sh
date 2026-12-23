@@ -70,6 +70,15 @@ if [ -n "$newest_finished_date" ] && [[ "$newest_finished_date" > "${newest_conc
   findings+=("runs finished up to $newest_finished_date, newest entry in $CONCLUSIONS is ${newest_conclusion_date:-missing}")
 fi
 
+# 5. Numbers in experiments.md equal the run's result files (eval/, test/, other evaluation
+#    subfolders), and every result file appears in a row (rules and limits: check_numbers.py).
+if command -v python3 >/dev/null 2>&1 && [ -f "$EXPERIMENTS" ]; then
+  numbers_script="$(dirname "${BASH_SOURCE[0]}")/check_numbers.py"
+  while IFS= read -r mismatch; do
+    [ -n "$mismatch" ] && findings+=("$mismatch")
+  done < <(python3 "$numbers_script" "$EXPERIMENTS" 2>/dev/null)
+fi
+
 if [ ${#findings[@]} -eq 0 ]; then
   [ "$quiet" -eq 1 ] || echo "Research notes are up to date with runs/ and configs/data/."
   exit 0

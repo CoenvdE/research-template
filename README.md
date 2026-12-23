@@ -35,8 +35,9 @@ src/
 configs/        base.yaml, data/, model/, experiment/, sweep.yaml
 compute/        modal/, runpod/, slurm/, README.md (approval rule, restarts)
 tests/          guardrail tests; tests/<package>/ mirrors src/<package>/
-docs/           TODO.md, experiments.md, conclusions.md, DATASETS.md, style/
+docs/           TODO.md, experiments.md, conclusions.md, DATASETS.md
 runs/           run folders (git-ignored)
+.claude/        settings.json (hooks, compute prompts), knowledge-map.json, hooks/, skills/, agents/
 ```
 
 ## What's inside
@@ -57,11 +58,13 @@ runs/           run folders (git-ignored)
 
 **Tests** (`tests/`): overfit-one-batch, initial-loss sanity,
 interrupt-and-resume equivalence (weights + EMA + LR + data position, also
-mid-epoch), unused-parameter detection, data-leakage asserts (overlap + temporal gap), dataloader
+mid-epoch), every parameter gets a non-zero gradient (catches a forgotten head, a stray
+`.detach()`, a branch multiplied by 0; zero starts pass), data-leakage asserts (overlap + temporal gap), dataloader
 determinism (seed + num_workers + GPU count), input-range guards, scheduler
 shapes, a smoke test of every committed config stack, run folders and restarts,
 evaluation reproducing the val/loss that training logged (raw and EMA weights), a stored
 reference loss curve (a regression test: refactors must not change the numerics),
+FLOPs counting against a closed form, losses against closed-form values,
 and a generic equivariance harness with examples.
 
 **Tests of the tests** (`tests/test_guardrails_detect_bugs.py`): a suite that is
@@ -71,18 +74,38 @@ integrity rules: never weaken a test to reach green, derive expected values from
 theory or a reference rather than from current output, and ship every new check
 with a proof that it can fail.
 
-**Agent** (`.claude/agents/model-sparring.md`): a design-review sparring partner
-for model work. Reads the code, the metrics and the experiment notes, then reports
-correctness findings, a cost profile, and ranked proposals, each with a verdict
-on whether it preserves the model's claimed invariances and a decisive ablation.
-It writes tests and TODO rows, never the model.
+## Working with Claude
 
-**Claude setup** (`.claude/`): the anti-drift hook and map, the `audit-docs`, `new-idea` and
-`update-experiment-notes` skills (a session-start check lists notes that fell behind the runs),
-copies of the `clear-naming`, `karpathy-guidelines` and `modal` skills, the Runpod
-plugin enabled for the project, and permission prompts before any compute command
-(see "Compute" below). The repo carries everything Claude needs; nothing depends on
-one person's global setup.
+The repo carries everything Claude Code needs (`.claude/`); nothing depends on one person's
+global setup.
+
+| piece | what it does | when |
+|---|---|---|
+| `new-idea` skill | turns an idea into the smallest runnable version: datamodule, model, loss, metric, configs, ported guardrail tests, first planned run; then removes the example | "I have this idea", a new dataset or model |
+| `update-experiment-notes` skill | brings TODO, experiments, conclusions and DATASETS up to date from the run folders | a run finished, or "where do we stand?" |
+| `efficiency-review` skill | measures first (data wait, throughput, MFU), then reviews data loading, CPU-GPU syncs, attention kernels and precision, and says which fixes are worth their cost in readability | a slow run, before a long run |
+| `audit-docs` skill | flags skills whose sources changed, stale skills and dead references | after a refactor, periodically |
+| `readable-code`, `clear-naming`, `karpathy-guidelines` skills | how code is written: names by meaning, shapes and units where a value is made, short comments, minimal and surgical changes | all code |
+| `modal` skill, Runpod plugin | how to use the cloud launchers | any cloud work |
+| `model-sparring` agent | design review: correctness findings, a cost profile and ranked proposals, each with an invariance verdict and a decisive ablation; writes tests and TODO rows, never the model | "what should I try next?" |
+| knowledge-drift hook | after every edit, matches the file against `.claude/knowledge-map.json` and names the doc to re-check | automatic |
+| notes check at session start | lists notes that fell behind the runs (see Experiment notes) | automatic |
+| compute prompts | Claude Code asks before every training, test or cloud command (see Compute) | automatic |
+
+## Rules the code follows
+
+The full list is in `CLAUDE.md`; the ones that most shape the code:
+
+- **Readable first.** Every function has a docstring with what goes in and out (shapes, units);
+  names say what a value means; index tricks go behind a named helper.
+- **Validation integrity.** Never weaken a test to reach green; expected values come from theory
+  or a reference; every new check ships with a planted defect it must catch.
+- **Gradients reach every part, as intended.** With several losses or lanes, one test per loss
+  says which modules it must and must not train.
+- **Inputs stay small.** Standardised or log-scaled fields, angles in radians; `InputStatsGuard`
+  stops a run when absmax exceeds 10.
+- **Attention head size a multiple of 32** (hidden size / heads), so fast attention kernels can run.
+- **Backwards compatible only when something needs it.** No aliases or shims for code nothing uses.
 
 ## Config discipline
 
@@ -152,7 +175,7 @@ makes Claude Code ask before every compute command.
 
 ## Experiment notes
 
-Three files, each with one job:
+Four files, each with one job:
 
 - `docs/TODO.md`: open work, planned runs with their question, config stack and approval.
 - `docs/experiments.md`: an overview of where each dataset stands (best model, blocker,
@@ -160,21 +183,26 @@ Three files, each with one job:
 - `docs/conclusions.md`: dated, newest first: what the runs showed, and **Decision**
   lines with the reason.
 
+- `docs/DATASETS.md`: every dataset (source, splits, units, normalization, checks).
+
 Raw numbers stay in the run folder and W&B. The flow: TODO -> run -> experiments row
--> conclusion (-> paper). `docs/DATASETS.md` describes every dataset.
+-> conclusion (-> paper).
 
 So the notes do not go stale, every Claude session starts with
 `.claude/skills/update-experiment-notes/check_notes.sh`: it lists finished runs without a row,
-planned runs that already finished, stuck runs, datasets without an entry, and runs newer than
-the last conclusion. The `update-experiment-notes` skill then brings the four files up to date
+planned runs that already finished, stuck runs, datasets without an entry, runs newer than
+the last conclusion, and numbers in `docs/experiments.md` that differ from the run's result
+files (`eval/`, `test/`) or results no row mentions yet. Write a row's numbers as
+`<metric> <value>` (`val/loss 0.041`) so they can be checked. The `update-experiment-notes` skill then brings the four files up to date
 (after a run finishes, or when you ask where things stand). The check sees local run folders
 only; cloud runs count once their folder is copied back.
 
 ## Figures
 
-`docs/style/` holds the visual style (from muzies): `VISUAL_STYLE.md` (the rules),
-`digilab_style.py` (call `ds.apply()`; never hard-code colours), `tokens.css` for HTML
-pages, and the SUSE fonts.
+Figures, pages and decks follow digiLab's design system (digiSystem). The repo keeps no
+copy of it: Claude uses the `digilab-marketing` skill for decks and the `digisystem` skill for
+figures and pages. Both are company plugins, synced to Claude Code when you sign in with your
+digiLab Claude account.
 
 ## Using this template
 

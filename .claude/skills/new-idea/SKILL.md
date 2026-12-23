@@ -10,8 +10,8 @@ sources: CLAUDE.md, README.md, src/data/resumable.py, src/data/synthetic.py, src
 Turn an idea into the smallest runnable version of it inside this template: one datamodule,
 one model, one loss and metric, configs, guardrail tests and one planned run. Nothing more
 until the first run has said something. Follow `CLAUDE.md` throughout (config discipline,
-determinism, inputs stay small, validation integrity) and the `clear-naming` and
-`karpathy-guidelines` skills on all code.
+determinism, inputs stay small, validation integrity) and the `clear-naming`,
+`readable-code` and `karpathy-guidelines` skills on all code.
 
 ## 1. Read, then ask
 
@@ -22,7 +22,8 @@ researcher only what is still missing, in one round:
 - **Data**: where it lives, size, format, input and target shapes, **units and normalization**
   (angles in degrees or radians? raw Kelvin/Pascals? counts?), how to split train/val
   (random, by time, by site) and what must never leak across the split.
-- **Model**: architecture and its key sizes; reuse `src/model/mlp.py` if a baseline is enough.
+- **Model**: architecture and its key sizes (attention head size a multiple of 32, `CLAUDE.md`);
+  reuse `src/model/mlp.py` if a baseline is enough.
 - **Loss and metric**: what the optimizer minimizes (`src/train/losses.py` has MSE, weighted
   MSE and Gaussian/beta-NLL) and the one metric that decides (`src/eval/metrics.py`); the
   baseline to beat, if any.

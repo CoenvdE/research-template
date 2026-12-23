@@ -21,7 +21,7 @@ The script is deterministic (shell + git, no LLM cost). For each skill it report
 - **AGE** — days since `last_validated`; flagged `stale` past 90 days.
 - **STATUS** — `ok`, or `⚠` with reasons: `stale(Nd)`, `missing:<path>` (a `sources:` path no longer exists), `src-changed:<path>` (a source changed after `last_validated`, so content may have drifted), `no-last_validated`.
 
-Copied general skills (clear-naming, karpathy-guidelines, modal) have neither `last_validated` nor `sources:`; they describe no code of this repo and are listed as not audited. Update them from their source instead (modal: `uv run modal skills update --claude`).
+Copied general skills (clear-naming, readable-code, karpathy-guidelines, modal) have neither `last_validated` nor `sources:`; they describe no code of this repo and are listed as not audited. Update them from their source instead (modal: `uv run modal skills update --claude`).
 
 It also flags a skill that `CLAUDE.md`, `README.md`, `docs/*.md` or `compute/README.md` names but that does not exist in `.claude/skills/`.
 

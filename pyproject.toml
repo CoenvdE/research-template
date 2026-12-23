@@ -50,8 +50,8 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-# copied code, kept as its source wrote it: muzies' style helper and the copied Claude skills
-extend-exclude = ["docs/style", ".claude/skills"]
+# copied code, kept as its source wrote it: the copied Claude skills
+extend-exclude = [".claude/skills"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W"]

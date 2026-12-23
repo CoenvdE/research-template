@@ -28,13 +28,18 @@
     },
     {
       "match": "docs/(paper_figures|slides|explanations|design)/|\\.html$",
-      "doc": "docs/style/VISUAL_STYLE.md",
-      "nudge": "Figure or page changed: follow docs/style/VISUAL_STYLE.md (ds.apply(), role colours, no hard-coded hex)."
+      "doc": "the digisystem skill",
+      "nudge": "Figure or page changed: check it against the digisystem skill (digiSystem colours only, Manrope + Roboto Mono, light by default)."
     },
     {
       "match": "/memory/[^/]+\\.md$",
       "doc": "CLAUDE.md or a .claude/skills/* skill",
       "nudge": "You wrote a memory. If this fact is shareable and non-secret, promote it to CLAUDE.md or a skill; keep secrets/IDs/personal notes in memory only."
+    },
+    {
+      "match": "src/callbacks/(timing|throughput|flops_params)\\.py",
+      "doc": ".claude/skills/efficiency-review/SKILL.md",
+      "nudge": "Timing, throughput or FLOPs callback changed: check that the metric names and readings in the efficiency-review skill still match."
     }
   ]
 }

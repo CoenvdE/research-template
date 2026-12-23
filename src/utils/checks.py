@@ -122,20 +122,32 @@ def assert_loss_near_theoretical(
         )
 
 
-def find_unused_parameters(pl_module, batch) -> list[str]:
-    """Run one training step + backward; return parameters that received no grad.
-
-    Catches disconnected graph parts (a head that's never called, a frozen block
-    you forgot about). Anything returned should either be fixed or explicitly
-    excluded.
-    """
+def _backward_training_step(pl_module, batch) -> None:
+    """Fresh gradients of one training step on `batch`, in each parameter's `.grad`."""
     pl_module.zero_grad()
     loss = pl_module.training_step(batch, 0)
     if isinstance(loss, dict):
         loss = loss["loss"]
     loss.backward()
-    unused = [
-        n for n, p in pl_module.named_parameters() if p.requires_grad and p.grad is None
+
+
+def find_parameters_without_gradient(pl_module, batch, learning_rate: float = 1e-2) -> list[str]:
+    """Names of trainable parameters whose gradient is missing or exactly zero; [] = all learn.
+
+    Catches parts the loss never reaches: a head forward never calls, a `.detach()` in the wrong
+    place, a branch multiplied by 0. Gradients are read on the second of two steps, after one
+    plain SGD step of `learning_rate`: a layer that starts at zero on purpose gives the layers
+    before it zero gradient on the first step only. Moves the module's parameters by that step.
+    """
+    trainable = [(name, p) for name, p in pl_module.named_parameters() if p.requires_grad]
+    _backward_training_step(pl_module, batch)
+    with torch.no_grad():
+        for _, parameter in trainable:
+            if parameter.grad is not None:
+                parameter -= learning_rate * parameter.grad
+    _backward_training_step(pl_module, batch)
+    without_gradient = [
+        name for name, parameter in trainable if parameter.grad is None or not parameter.grad.any()
     ]
     pl_module.zero_grad()
-    return unused
+    return without_gradient
